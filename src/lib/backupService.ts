@@ -25,14 +25,18 @@ export async function createFullBackupWorkbook(academicYearId?: string): Promise
     whereExpenses.academicYearId = academicYearId;
   }
 
-  const [students, expenses, academicYears] = await Promise.all([
+  const [students, expenses, academicYears, teachers] = await Promise.all([
     prisma.student.findMany({
       where: whereStudents,
       orderBy: [{ academicYear: { name: 'desc' } }, { jenjang: 'asc' }, { namaLengkap: 'asc' }],
       include: {
         academicYear: true,
         formPayment: true,
-        recommendation: true,
+        recommendation: {
+          include: {
+            teacher: true,
+          },
+        },
         bankAccount: true,
         reRegistration: true,
       },
@@ -46,6 +50,14 @@ export async function createFullBackupWorkbook(academicYearId?: string): Promise
     }),
     prisma.academicYear.findMany({
       orderBy: { name: 'desc' },
+    }),
+    prisma.teacher.findMany({
+      orderBy: [{ unit: 'asc' }, { nama: 'asc' }],
+      include: {
+        _count: {
+          select: { recommendations: true },
+        },
+      },
     }),
   ]);
 
@@ -438,11 +450,50 @@ export async function createFullBackupWorkbook(academicYearId?: string): Promise
   ];
   XLSX.utils.book_append_sheet(wb, wsExp, 'Pengeluaran Kas PPDB');
 
+  // ----------------------------------------------------
+  // 8. SHEET 8: DATABASE GURU & TENAGA PENDIDIK
+  // ----------------------------------------------------
+  const teacherHeaders = [
+    'No',
+    'Guru_ID',
+    'Nama Guru',
+    'Unit',
+    'Status Keaktifan',
+    'Nomor HP / WA',
+    'Jumlah Santri Dibawa',
+    'Catatan',
+  ];
+
+  const teacherRows = teachers.map((t, idx) => [
+    idx + 1,
+    t.guruId,
+    t.nama,
+    t.unit,
+    t.statusAktif ? 'Aktif' : 'Nonaktif',
+    t.noHp || '',
+    t._count?.recommendations || 0,
+    t.notes || '',
+  ]);
+
+  const wsTeacher = XLSX.utils.aoa_to_sheet([teacherHeaders, ...teacherRows]);
+  wsTeacher['!cols'] = [
+    { wch: 5 },
+    { wch: 16 },
+    { wch: 32 },
+    { wch: 14 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 30 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsTeacher, 'Database Guru');
+
   return {
     workbook: wb,
     stats: {
       totalStudents: students.length,
       totalExpenses: expenses.length,
+      totalTeachers: teachers.length,
       totalPemasukan,
       totalPengeluaran,
       saldoKas,

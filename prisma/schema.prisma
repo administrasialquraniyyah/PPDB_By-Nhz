@@ -99,6 +99,22 @@ model FormPayment {
   @@map("form_payments")
 }
 
+model Teacher {
+  id          String   @id @default(uuid())
+  guruId      String   @unique @map("guru_id")
+  nama        String   @map("nama")
+  unit        String   @map("unit") // TK IT | SD IT | SMP IT | SMA IT | Lainnya
+  statusAktif Boolean  @default(true) @map("status_aktif")
+  noHp        String?  @map("no_hp")
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  recommendations Recommendation[]
+
+  @@map("teachers")
+}
+
 model Recommendation {
   id                  String    @id @default(uuid())
   studentId           String    @unique @map("student_id")
@@ -108,11 +124,14 @@ model Recommendation {
   paymentStatus       String    @default("Belum") @map("payment_status") // Belum | Lunas
   paymentDate         DateTime? @map("payment_date")
   notes               String?   @db.Text
+  teacherId           String?   @map("teacher_id")
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher Teacher? @relation(fields: [teacherId], references: [id], onDelete: SetNull)
 
+  @@index([teacherId])
   @@map("recommendations")
 }
 

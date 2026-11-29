@@ -50,6 +50,7 @@ export default function RekomendasiPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [activeStudents, setActiveStudents] = useState<any[]>([]);
+  const [activeTeachers, setActiveTeachers] = useState<any[]>([]);
   const [actionLoading, setActionLoading] = useState(false);
 
   // Group Edit Modal (for recommenders with multiple students)
@@ -58,14 +59,16 @@ export default function RekomendasiPage() {
   const [groupFormData, setGroupFormData] = useState({
     oldRecommenderName: '',
     recommenderName: '',
-    recommenderCategory: 'Guru/Internal',
+    recommenderCategory: 'Guru',
+    teacherId: '',
   });
 
   const [formData, setFormData] = useState({
     id: '',
     studentId: '',
+    teacherId: '',
     recommenderName: '',
-    recommenderCategory: 'Guru/Internal',
+    recommenderCategory: 'Guru',
     appreciationAmount: 500000,
     paymentStatus: 'Belum',
     notes: '',
@@ -106,6 +109,18 @@ export default function RekomendasiPage() {
     }
   };
 
+  const fetchActiveTeachers = async () => {
+    try {
+      const res = await fetch('/api/teachers?statusAktif=true');
+      const json = await res.json();
+      if (json.success) {
+        setActiveTeachers(json.data || []);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   useEffect(() => {
     fetch('/api/auth/me')
       .then((r) => r.json())
@@ -121,15 +136,17 @@ export default function RekomendasiPage() {
   useEffect(() => {
     fetchRecommendations();
     fetchActiveStudents();
+    fetchActiveTeachers();
   }, [selectedYearId, categoryFilter, statusFilter]);
 
   const handleOpenAdd = () => {
     setEditingItem(null);
     setFormData({
       id: '',
-      studentId: activeStudents[0]?.id || '',
-      recommenderName: '',
-      recommenderCategory: 'Guru/Internal',
+      studentId: '',
+      teacherId: activeTeachers[0]?.id || '',
+      recommenderName: activeTeachers[0]?.nama || '',
+      recommenderCategory: 'Guru',
       appreciationAmount: 500000,
       paymentStatus: 'Belum',
       notes: '',
@@ -142,11 +159,18 @@ export default function RekomendasiPage() {
       // Direct edit single recommendation
       const st = g.students[0];
       setEditingItem(st);
+
+      // Match teacher
+      const matchedTeacher = activeTeachers.find(
+        (t) => t.id === st.teacherId || t.nama.toLowerCase() === g.recommenderName.toLowerCase()
+      );
+
       setFormData({
         id: st.id,
         studentId: st.studentId,
+        teacherId: matchedTeacher ? matchedTeacher.id : '',
         recommenderName: g.recommenderName,
-        recommenderCategory: g.category,
+        recommenderCategory: g.category === 'Guru/Internal' ? 'Guru' : g.category,
         appreciationAmount: st.amount,
         paymentStatus: st.status,
         notes: st.notes || '',
@@ -155,10 +179,14 @@ export default function RekomendasiPage() {
     } else {
       // Recommender has multiple students: open multi-student manager modal
       setSelectedGroup(g);
+      const matchedTeacher = activeTeachers.find(
+        (t) => t.id === g.teacherId || t.nama.toLowerCase() === g.recommenderName.toLowerCase()
+      );
       setGroupFormData({
         oldRecommenderName: g.recommenderName,
         recommenderName: g.recommenderName,
-        recommenderCategory: g.category,
+        recommenderCategory: g.category === 'Guru/Internal' ? 'Guru' : g.category,
+        teacherId: matchedTeacher ? matchedTeacher.id : '',
       });
       setShowGroupEditModal(true);
     }
@@ -167,11 +195,15 @@ export default function RekomendasiPage() {
   const handleEditStudentFromGroup = (st: any, group: any) => {
     setShowGroupEditModal(false);
     setEditingItem(st);
+    const matchedTeacher = activeTeachers.find(
+      (t) => t.id === st.teacherId || t.nama.toLowerCase() === group.recommenderName.toLowerCase()
+    );
     setFormData({
       id: st.id,
       studentId: st.studentId,
+      teacherId: matchedTeacher ? matchedTeacher.id : '',
       recommenderName: group.recommenderName,
-      recommenderCategory: group.category,
+      recommenderCategory: group.category === 'Guru/Internal' ? 'Guru' : group.category,
       appreciationAmount: st.amount,
       paymentStatus: st.status,
       notes: st.notes || '',
@@ -643,12 +675,16 @@ export default function RekomendasiPage() {
                       <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => {
+                            const matchedTeacher = activeTeachers.find(
+                              (t) => t.id === r.teacherId || t.nama.toLowerCase() === r.recommenderName.toLowerCase()
+                            );
                             setEditingItem(r);
                             setFormData({
                               id: r.id,
                               studentId: r.studentId,
+                              teacherId: matchedTeacher ? matchedTeacher.id : '',
                               recommenderName: r.recommenderName,
-                              recommenderCategory: r.recommenderCategory,
+                              recommenderCategory: r.recommenderCategory === 'Guru/Internal' ? 'Guru' : r.recommenderCategory,
                               appreciationAmount: r.appreciationAmount,
                               paymentStatus: r.paymentStatus,
                               notes: r.notes || '',
@@ -689,125 +725,188 @@ export default function RekomendasiPage() {
           title={formData.id ? `Edit Data Rekomendasi` : 'Tambah Data Rekomendasi'}
           maxWidth="md"
         >
-          <form onSubmit={handleSave} className="space-y-3.5 text-xs">
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">
-                Pilih Santri <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={formData.studentId}
-                onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
-                required
-              >
-                <option value="">-- Pilih Santri --</option>
-                {activeStudents.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.namaLengkap} ({s.jenjang})
-                  </option>
-                ))}
-                {formData.studentId && !activeStudents.some((s) => s.id === formData.studentId) && (
-                  <option value={formData.studentId}>
-                    {editingItem?.student?.namaLengkap || editingItem?.studentName || 'Santri Terpilih'} ({editingItem?.student?.jenjang || editingItem?.jenjang || '-'})
-                  </option>
+          {(() => {
+            const takenStudentIds = new Set(
+              recommendations
+                .filter((r) => r.id !== formData.id)
+                .map((r) => r.studentId)
+            );
+
+            return (
+              <form onSubmit={handleSave} className="space-y-3.5 text-xs">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">
+                    Pilih Santri <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={formData.studentId}
+                    onChange={(e) => {
+                      const sId = e.target.value;
+                      if (takenStudentIds.has(sId)) {
+                        alert('Siswa ini sudah memiliki pemberi rekomendasi.');
+                        return;
+                      }
+                      setFormData({ ...formData, studentId: sId });
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
+                    required
+                  >
+                    <option value="">-- Pilih Santri --</option>
+                    {activeStudents.map((s) => {
+                      const isTaken = takenStudentIds.has(s.id);
+                      return (
+                        <option
+                          key={s.id}
+                          value={s.id}
+                          disabled={isTaken}
+                          className={isTaken ? 'text-slate-400 bg-slate-100' : ''}
+                        >
+                          {s.namaLengkap} ({s.jenjang}) {isTaken ? '- [Sudah Memiliki Perekomendasi]' : ''}
+                        </option>
+                      );
+                    })}
+                    {formData.studentId && !activeStudents.some((s) => s.id === formData.studentId) && (
+                      <option value={formData.studentId}>
+                        {editingItem?.student?.namaLengkap || editingItem?.studentName || 'Santri Terpilih'} ({editingItem?.student?.jenjang || editingItem?.jenjang || '-'})
+                      </option>
+                    )}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">Kategori Pemberi</label>
+                    <select
+                      value={formData.recommenderCategory}
+                      onChange={(e) => {
+                        const cat = e.target.value;
+                        const defaultNominal = cat === 'Wali Santri' ? 250000 : 500000;
+                        setFormData({
+                          ...formData,
+                          recommenderCategory: cat,
+                          appreciationAmount: defaultNominal,
+                          teacherId: cat === 'Guru' ? (formData.teacherId || activeTeachers[0]?.id || '') : '',
+                          recommenderName: cat === 'Guru' ? (formData.recommenderName || activeTeachers[0]?.nama || '') : '',
+                        });
+                      }}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
+                    >
+                      <option value="Guru">Guru (Database Guru)</option>
+                      <option value="Internal">Internal (Karyawan/Staff)</option>
+                      <option value="Wali Santri">Wali Santri</option>
+                      <option value="Alumni">Alumni</option>
+                      <option value="Lainnya">Lainnya</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">Nominal Apresiasi (Rp)</label>
+                    <input
+                      type="number"
+                      value={formData.appreciationAmount}
+                      onChange={(e) =>
+                        setFormData({ ...formData, appreciationAmount: Number(e.target.value) || 0 })
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-mono font-bold text-emerald-700"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {formData.recommenderCategory === 'Guru' || formData.recommenderCategory === 'Guru/Internal' ? (
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Nama Guru Pemberi Rekomendasi <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={formData.teacherId}
+                      onChange={(e) => {
+                        const tId = e.target.value;
+                        const selectedT = activeTeachers.find((t) => t.id === tId);
+                        setFormData({
+                          ...formData,
+                          teacherId: tId,
+                          recommenderName: selectedT ? selectedT.nama : '',
+                        });
+                      }}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
+                      required
+                    >
+                      <option value="">-- Pilih Guru dari Database --</option>
+                      {activeTeachers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.nama} ({t.unit}) - {t.guruId}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex justify-between items-center text-[10px] text-slate-400 mt-1">
+                      <span>Nama guru terhubung otomatis ke Rekap Rekomendasi Guru.</span>
+                      <a href="/guru" target="_blank" className="text-emerald-700 font-bold hover:underline">
+                        + Buka Database Guru
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Nama Pemberi Rekomendasi <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: Bpk. Fulan, Hj. Maimunah, dll."
+                      value={formData.recommenderName}
+                      onChange={(e) => setFormData({ ...formData, recommenderName: e.target.value, teacherId: '' })}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
+                      required
+                    />
+                  </div>
                 )}
-              </select>
-            </div>
 
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">
-                Nama Pemberi Rekomendasi <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                placeholder="Contoh: Ust. Ahmad, H. Fulan, dll."
-                value={formData.recommenderName}
-                onChange={(e) => setFormData({ ...formData, recommenderName: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
-                required
-              />
-            </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Status Pembayaran Apresiasi</label>
+                  <select
+                    value={formData.paymentStatus}
+                    onChange={(e) => setFormData({ ...formData, paymentStatus: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="Belum">Belum Dibayar (Tertunda)</option>
+                    <option value="Lunas">Sudah Lunas (Dibayarkan)</option>
+                  </select>
+                </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Kategori Pemberi</label>
-                <select
-                  value={formData.recommenderCategory}
-                  onChange={(e) => {
-                    const cat = e.target.value;
-                    const defaultNominal = cat === 'Wali Santri' ? 250000 : 500000;
-                    setFormData({
-                      ...formData,
-                      recommenderCategory: cat,
-                      appreciationAmount: defaultNominal,
-                    });
-                  }}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="Guru/Internal">Guru / Internal</option>
-                  <option value="Wali Santri">Wali Santri</option>
-                  <option value="Alumni">Alumni</option>
-                  <option value="Lainnya">Lainnya</option>
-                </select>
-              </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Keterangan / Catatan</label>
+                  <textarea
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                    rows={2}
+                    placeholder="Catatan tambahan (rekening tujuan, tanggal pencairan, dll.)..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
 
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Nominal Apresiasi (Rp)</label>
-                <input
-                  type="number"
-                  value={formData.appreciationAmount}
-                  onChange={(e) =>
-                    setFormData({ ...formData, appreciationAmount: Number(e.target.value) || 0 })
-                  }
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-mono font-bold text-emerald-700"
-                  required
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Status Pembayaran Apresiasi</label>
-              <select
-                value={formData.paymentStatus}
-                onChange={(e) => setFormData({ ...formData, paymentStatus: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="Belum">Belum Dibayar (Tertunda)</option>
-                <option value="Lunas">Sudah Lunas (Dibayarkan)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Keterangan / Catatan</label>
-              <textarea
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                rows={2}
-                placeholder="Catatan tambahan (rekening tujuan, tanggal pencairan, dll.)..."
-                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddModal(false);
-                  setEditingItem(null);
-                }}
-                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-medium"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={actionLoading}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl disabled:opacity-50 transition shadow-sm"
-              >
-                {actionLoading ? 'Menyimpan...' : formData.id ? 'Simpan Perubahan' : 'Simpan Rekomendasi'}
-              </button>
-            </div>
-          </form>
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddModal(false);
+                      setEditingItem(null);
+                    }}
+                    className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-medium"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl disabled:opacity-50 transition shadow-sm"
+                  >
+                    {actionLoading ? 'Menyimpan...' : formData.id ? 'Simpan Perubahan' : 'Simpan Rekomendasi'}
+                  </button>
+                </div>
+              </form>
+            );
+          })()}
         </Modal>
       )}
 

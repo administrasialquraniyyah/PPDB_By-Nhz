@@ -21,6 +21,8 @@ import {
   LogOut,
   Shield,
   Building2,
+  GraduationCap,
+  BarChart3,
 } from 'lucide-react';
 
 export const navigationItems = [
@@ -33,6 +35,8 @@ export const navigationItems = [
   { name: 'Daftar Ulang', href: '/daftar-ulang', icon: UserCheck, roles: ['ADMIN'] },
   { name: 'Status Rekening', href: '/rekening', icon: CreditCard, roles: ['ADMIN'] },
   { name: 'Rekomendasi', href: '/rekomendasi', icon: Award, roles: ['ADMIN', 'UNIT'] },
+  { name: 'Database Guru', href: '/guru', icon: GraduationCap, roles: ['ADMIN', 'PANITIA'] },
+  { name: 'Rekap Rekomendasi Guru', href: '/rekap-guru', icon: BarChart3, roles: ['ADMIN', 'PANITIA', 'UNIT'] },
   { name: 'Keuangan PPDB', href: '/keuangan', icon: Wallet, roles: ['ADMIN'] },
   { name: 'Laporan & Print', href: '/laporan', icon: FileSpreadsheet, roles: ['ADMIN'] },
   { name: 'Draft Siswa', href: '/draft', icon: Clock, roles: ['ADMIN'] },

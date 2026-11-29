@@ -15,6 +15,7 @@ export async function GET(request: Request) {
     const category = searchParams.get('category');
     const paymentStatus = searchParams.get('paymentStatus');
     const jenjang = searchParams.get('jenjang');
+    const teacherId = searchParams.get('teacherId');
 
     const where: any = {
       student: {
@@ -31,6 +32,9 @@ export async function GET(request: Request) {
     if (paymentStatus) {
       where.paymentStatus = paymentStatus;
     }
+    if (teacherId) {
+      where.teacherId = teacherId;
+    }
 
     // Scoped Jenjang for UNIT
     const effectiveJenjang = (user?.role === 'UNIT' && user?.jenjangScope)
@@ -45,6 +49,15 @@ export async function GET(request: Request) {
       where,
       orderBy: [{ recommenderName: 'asc' }, { student: { namaLengkap: 'asc' } }],
       include: {
+        teacher: {
+          select: {
+            id: true,
+            guruId: true,
+            nama: true,
+            unit: true,
+            statusAktif: true,
+          },
+        },
         student: {
           select: {
             id: true,
@@ -52,6 +65,7 @@ export async function GET(request: Request) {
             jenjang: true,
             gelombang: true,
             academicYear: true,
+            noPendaftaran: true,
           },
         },
       },
@@ -63,6 +77,9 @@ export async function GET(request: Request) {
       {
         recommenderName: string;
         category: string;
+        teacherId?: string | null;
+        teacherUnit?: string | null;
+        guruId?: string | null;
         studentCount: number;
         totalAmount: number;
         paidAmount: number;
@@ -81,6 +98,9 @@ export async function GET(request: Request) {
         groupMap[key] = {
           recommenderName: rec.recommenderName.trim(),
           category: rec.recommenderCategory,
+          teacherId: rec.teacherId || null,
+          teacherUnit: rec.teacher?.unit || null,
+          guruId: rec.teacher?.guruId || null,
           studentCount: 0,
           totalAmount: 0,
           paidAmount: 0,
@@ -110,6 +130,8 @@ export async function GET(request: Request) {
         status: rec.paymentStatus,
         paymentDate: rec.paymentDate,
         notes: rec.notes,
+        teacherId: rec.teacherId,
+        teacher: rec.teacher,
       });
     });
 
@@ -138,10 +160,58 @@ export async function POST(request: Request) {
     if (errorResponse) return errorResponse;
 
     const body = await request.json();
-    const { id, studentId, recommenderName, recommenderCategory = 'Guru/Internal', appreciationAmount, paymentStatus = 'Belum', notes } = body;
+    const {
+      id,
+      studentId,
+      teacherId,
+      recommenderName,
+      recommenderCategory = 'Guru/Internal',
+      appreciationAmount,
+      paymentStatus = 'Belum',
+      notes,
+    } = body;
 
-    if (!studentId || !recommenderName) {
-      return NextResponse.json({ success: false, error: 'Siswa dan Nama Perekomendasi wajib diisi' }, { status: 400 });
+    if (!studentId) {
+      return NextResponse.json({ success: false, error: 'Pilih siswa terlebih dahulu.' }, { status: 400 });
+    }
+
+    // Resolving recommenderName & teacherId
+    let finalRecommenderName = recommenderName ? String(recommenderName).trim() : '';
+    let finalTeacherId = teacherId || null;
+
+    if (recommenderCategory === 'Guru' || recommenderCategory === 'Guru/Internal') {
+      if (teacherId) {
+        const teacher = await prisma.teacher.findUnique({
+          where: { id: teacherId },
+        });
+        if (teacher) {
+          finalRecommenderName = teacher.nama;
+          finalTeacherId = teacher.id;
+        }
+      }
+    }
+
+    if (!finalRecommenderName) {
+      return NextResponse.json(
+        { success: false, error: 'Nama Pemberi Rekomendasi wajib diisi atau dipilih dari database guru.' },
+        { status: 400 }
+      );
+    }
+
+    // Strict Rule: SATU SISWA SATU REKOMENDASI / SATU SISWA SATU GURU
+    const existingRec = await prisma.recommendation.findUnique({
+      where: { studentId },
+      include: { teacher: true },
+    });
+
+    if (existingRec && (!id || existingRec.id !== id)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Siswa ini sudah memiliki pemberi rekomendasi.',
+        },
+        { status: 400 }
+      );
     }
 
     // If UNIT, check that student belongs to their unit
@@ -158,6 +228,9 @@ export async function POST(request: Request) {
       }
     }
 
+    const defaultNominal = recommenderCategory === 'Wali Santri' ? 250000 : 500000;
+    const finalAmount = Number(appreciationAmount) >= 0 ? Number(appreciationAmount) : defaultNominal;
+
     let rec;
     if (id) {
       // Direct update by ID
@@ -165,40 +238,35 @@ export async function POST(request: Request) {
         where: { id },
         data: {
           studentId,
-          recommenderName: recommenderName.trim(),
+          teacherId: finalTeacherId,
+          recommenderName: finalRecommenderName,
           recommenderCategory,
-          appreciationAmount: Number(appreciationAmount) || (recommenderCategory === 'Wali Santri' ? 250000 : 500000),
+          appreciationAmount: finalAmount,
           paymentStatus,
           paymentDate: paymentStatus === 'Lunas' ? new Date() : null,
           notes,
         },
         include: {
           student: true,
+          teacher: true,
         },
       });
     } else {
-      // Upsert by studentId
-      rec = await prisma.recommendation.upsert({
-        where: { studentId },
-        create: {
+      // Create new
+      rec = await prisma.recommendation.create({
+        data: {
           studentId,
-          recommenderName: recommenderName.trim(),
+          teacherId: finalTeacherId,
+          recommenderName: finalRecommenderName,
           recommenderCategory,
-          appreciationAmount: Number(appreciationAmount) || (recommenderCategory === 'Wali Santri' ? 250000 : 500000),
-          paymentStatus,
-          paymentDate: paymentStatus === 'Lunas' ? new Date() : null,
-          notes,
-        },
-        update: {
-          recommenderName: recommenderName.trim(),
-          recommenderCategory,
-          appreciationAmount: Number(appreciationAmount),
+          appreciationAmount: finalAmount,
           paymentStatus,
           paymentDate: paymentStatus === 'Lunas' ? new Date() : null,
           notes,
         },
         include: {
           student: true,
+          teacher: true,
         },
       });
     }
@@ -207,6 +275,13 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, data: rec, message: 'Data rekomendasi berhasil disimpan' });
   } catch (error: any) {
+    console.error('Error saving recommendation:', error);
+    if (error.code === 'P2002') {
+      return NextResponse.json(
+        { success: false, error: 'Siswa ini sudah memiliki pemberi rekomendasi.' },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
@@ -217,7 +292,18 @@ export async function PUT(request: Request) {
     if (errorResponse) return errorResponse;
 
     const body = await request.json();
-    const { mode, id, oldRecommenderName, recommenderName, recommenderCategory, studentId, appreciationAmount, paymentStatus, notes } = body;
+    const {
+      mode,
+      id,
+      oldRecommenderName,
+      recommenderName,
+      recommenderCategory,
+      teacherId,
+      studentId,
+      appreciationAmount,
+      paymentStatus,
+      notes,
+    } = body;
 
     // Mode 1: Bulk update recommender name and category across all their students
     if (mode === 'bulk_recommender' || (oldRecommenderName && recommenderName && !id)) {
@@ -237,6 +323,9 @@ export async function PUT(request: Request) {
       if (recommenderCategory) {
         updateData.recommenderCategory = recommenderCategory;
       }
+      if (teacherId !== undefined) {
+        updateData.teacherId = teacherId || null;
+      }
 
       await prisma.recommendation.updateMany({
         where: { recommenderName: oldRecommenderName.trim() },
@@ -252,12 +341,17 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, error: 'ID rekomendasi wajib disertakan' }, { status: 400 });
     }
 
+    const existing = await prisma.recommendation.findUnique({
+      where: { id },
+      include: { student: { select: { jenjang: true } } },
+    });
+
+    if (!existing) {
+      return NextResponse.json({ success: false, error: 'Data rekomendasi tidak ditemukan' }, { status: 404 });
+    }
+
     if (user?.role === 'UNIT' && user?.jenjangScope) {
-      const existing = await prisma.recommendation.findUnique({
-        where: { id },
-        include: { student: { select: { jenjang: true } } },
-      });
-      if (!existing || existing.student.jenjang !== user.jenjangScope) {
+      if (existing.student.jenjang !== user.jenjangScope) {
         return NextResponse.json(
           { success: false, error: `Akses ditolak: Anda hanya dapat mengubah rekomendasi siswa Unit ${user.jenjangScope}` },
           { status: 403 }
@@ -265,9 +359,34 @@ export async function PUT(request: Request) {
       }
     }
 
+    // If changing studentId, ensure target student does not already have recommendation
+    if (studentId && studentId !== existing.studentId) {
+      const studentHasOtherRec = await prisma.recommendation.findUnique({
+        where: { studentId },
+      });
+      if (studentHasOtherRec) {
+        return NextResponse.json(
+          { success: false, error: 'Siswa ini sudah memiliki pemberi rekomendasi.' },
+          { status: 400 }
+        );
+      }
+    }
+
     const updateData: any = {};
     if (studentId) updateData.studentId = studentId;
-    if (recommenderName) updateData.recommenderName = recommenderName.trim();
+
+    let finalName = recommenderName ? recommenderName.trim() : existing.recommenderName;
+    if (teacherId) {
+      const teacher = await prisma.teacher.findUnique({ where: { id: teacherId } });
+      if (teacher) {
+        finalName = teacher.nama;
+        updateData.teacherId = teacher.id;
+      }
+    } else if (teacherId === null) {
+      updateData.teacherId = null;
+    }
+
+    if (recommenderName || teacherId) updateData.recommenderName = finalName;
     if (recommenderCategory) updateData.recommenderCategory = recommenderCategory;
     if (appreciationAmount !== undefined) updateData.appreciationAmount = Number(appreciationAmount);
     if (paymentStatus) {
@@ -281,6 +400,7 @@ export async function PUT(request: Request) {
       data: updateData,
       include: {
         student: true,
+        teacher: true,
       },
     });
 
@@ -288,6 +408,13 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ success: true, data: rec, message: 'Data rekomendasi berhasil diperbarui' });
   } catch (error: any) {
+    console.error('Error updating recommendation:', error);
+    if (error.code === 'P2002') {
+      return NextResponse.json(
+        { success: false, error: 'Siswa ini sudah memiliki pemberi rekomendasi.' },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
