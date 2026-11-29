@@ -20,6 +20,7 @@ import {
   Clock,
   UserCheck,
   Building,
+  Users,
 } from 'lucide-react';
 
 export default function RekomendasiPage() {
@@ -51,7 +52,17 @@ export default function RekomendasiPage() {
   const [activeStudents, setActiveStudents] = useState<any[]>([]);
   const [actionLoading, setActionLoading] = useState(false);
 
+  // Group Edit Modal (for recommenders with multiple students)
+  const [showGroupEditModal, setShowGroupEditModal] = useState(false);
+  const [selectedGroup, setSelectedGroup] = useState<any>(null);
+  const [groupFormData, setGroupFormData] = useState({
+    oldRecommenderName: '',
+    recommenderName: '',
+    recommenderCategory: 'Guru/Internal',
+  });
+
   const [formData, setFormData] = useState({
+    id: '',
     studentId: '',
     recommenderName: '',
     recommenderCategory: 'Guru/Internal',
@@ -112,12 +123,69 @@ export default function RekomendasiPage() {
     fetchActiveStudents();
   }, [selectedYearId, categoryFilter, statusFilter]);
 
+  const handleOpenAdd = () => {
+    setEditingItem(null);
+    setFormData({
+      id: '',
+      studentId: activeStudents[0]?.id || '',
+      recommenderName: '',
+      recommenderCategory: 'Guru/Internal',
+      appreciationAmount: 500000,
+      paymentStatus: 'Belum',
+      notes: '',
+    });
+    setShowAddModal(true);
+  };
+
+  const handleOpenEditGroup = (g: any) => {
+    if (g.students.length === 1) {
+      // Direct edit single recommendation
+      const st = g.students[0];
+      setEditingItem(st);
+      setFormData({
+        id: st.id,
+        studentId: st.studentId,
+        recommenderName: g.recommenderName,
+        recommenderCategory: g.category,
+        appreciationAmount: st.amount,
+        paymentStatus: st.status,
+        notes: st.notes || '',
+      });
+      setShowAddModal(true);
+    } else {
+      // Recommender has multiple students: open multi-student manager modal
+      setSelectedGroup(g);
+      setGroupFormData({
+        oldRecommenderName: g.recommenderName,
+        recommenderName: g.recommenderName,
+        recommenderCategory: g.category,
+      });
+      setShowGroupEditModal(true);
+    }
+  };
+
+  const handleEditStudentFromGroup = (st: any, group: any) => {
+    setShowGroupEditModal(false);
+    setEditingItem(st);
+    setFormData({
+      id: st.id,
+      studentId: st.studentId,
+      recommenderName: group.recommenderName,
+      recommenderCategory: group.category,
+      appreciationAmount: st.amount,
+      paymentStatus: st.status,
+      notes: st.notes || '',
+    });
+    setShowAddModal(true);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionLoading(true);
     try {
+      const isEdit = !!formData.id;
       const res = await fetch('/api/recommendations', {
-        method: 'POST',
+        method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
       });
@@ -126,16 +194,50 @@ export default function RekomendasiPage() {
         setShowAddModal(false);
         setEditingItem(null);
         await fetchRecommendations();
+      } else {
+        alert(json.error || 'Gagal menyimpan rekomendasi');
       }
     } catch (err) {
       console.error(err);
+      alert('Terjadi kesalahan koneksi');
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus data rekomendasi ini?')) return;
+  const handleSaveGroupRecommender = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const res = await fetch('/api/recommendations', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'bulk_recommender',
+          oldRecommenderName: groupFormData.oldRecommenderName,
+          recommenderName: groupFormData.recommenderName,
+          recommenderCategory: groupFormData.recommenderCategory,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setShowGroupEditModal(false);
+        setSelectedGroup(null);
+        await fetchRecommendations();
+      } else {
+        alert(json.error || 'Gagal mengubah data perekomendasi');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Terjadi kesalahan koneksi');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDelete = async (id: string, name?: string) => {
+    const confirmMsg = name ? `Hapus data rekomendasi untuk ${name}?` : 'Hapus data rekomendasi ini?';
+    if (!confirm(confirmMsg)) return;
     try {
       const res = await fetch(`/api/recommendations?id=${id}`, {
         method: 'DELETE',
@@ -143,9 +245,35 @@ export default function RekomendasiPage() {
       const json = await res.json();
       if (json.success) {
         await fetchRecommendations();
+      } else {
+        alert(json.error || 'Gagal menghapus rekomendasi');
       }
     } catch (err) {
       console.error(err);
+      alert('Terjadi kesalahan koneksi');
+    }
+  };
+
+  const handleDeleteGroup = async (g: any) => {
+    if (g.students.length === 1) {
+      await handleDelete(g.students[0].id, g.students[0].studentName);
+      return;
+    }
+
+    if (!confirm(`Hapus seluruh ${g.studentCount} data rekomendasi oleh "${g.recommenderName}"?`)) return;
+    try {
+      const res = await fetch(`/api/recommendations?recommenderName=${encodeURIComponent(g.recommenderName)}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json();
+      if (json.success) {
+        await fetchRecommendations();
+      } else {
+        alert(json.error || 'Gagal menghapus data');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Terjadi kesalahan koneksi');
     }
   };
 
@@ -181,6 +309,25 @@ export default function RekomendasiPage() {
     XLSX.utils.book_append_sheet(wb, ws, 'Rekomendasi');
     XLSX.writeFile(wb, `Laporan_Rekomendasi_${selectedYearName.replace('/', '-')}.xlsx`);
   };
+
+  // Filtered lists
+  const filteredGroupedList = groupedList.filter((g) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    const matchRecommender = g.recommenderName.toLowerCase().includes(q);
+    const matchCategory = g.category.toLowerCase().includes(q);
+    const matchStudent = g.students.some((st: any) => st.studentName.toLowerCase().includes(q));
+    return matchRecommender || matchCategory || matchStudent;
+  });
+
+  const filteredRecommendations = recommendations.filter((r) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    const matchRecommender = r.recommenderName.toLowerCase().includes(q);
+    const matchStudent = (r.student?.namaLengkap || '').toLowerCase().includes(q);
+    const matchCategory = (r.recommenderCategory || '').toLowerCase().includes(q);
+    return matchRecommender || matchStudent || matchCategory;
+  });
 
   return (
     <div className="space-y-5 print-container">
@@ -230,17 +377,7 @@ export default function RekomendasiPage() {
             <span>Print Laporan</span>
           </button>
           <button
-            onClick={() => {
-              setFormData({
-                studentId: activeStudents[0]?.id || '',
-                recommenderName: '',
-                recommenderCategory: 'Guru/Internal',
-                appreciationAmount: 500000,
-                paymentStatus: 'Belum',
-                notes: '',
-              });
-              setShowAddModal(true);
-            }}
+            onClick={handleOpenAdd}
             className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
@@ -285,8 +422,8 @@ export default function RekomendasiPage() {
       </div>
 
       {/* View Switcher & Filters */}
-      <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3 no-print">
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full sm:w-auto">
+      <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 no-print">
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full md:w-auto">
           <button
             onClick={() => setTab('grouped')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex-1 sm:flex-none ${
@@ -309,28 +446,41 @@ export default function RekomendasiPage() {
           </button>
         </div>
 
-        <div className="flex gap-2 w-full sm:w-auto">
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 font-medium"
-          >
-            <option value="">Semua Kategori</option>
-            <option value="Guru/Internal">Guru / Internal</option>
-            <option value="Wali Santri">Wali Santri</option>
-            <option value="Alumni">Alumni</option>
-            <option value="Lainnya">Lainnya</option>
-          </select>
+        <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto flex-1 max-w-xl justify-end">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Cari nama perekomendasi atau santri..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 font-medium"
-          >
-            <option value="">Status Bayar</option>
-            <option value="Lunas">Sudah Lunas</option>
-            <option value="Belum">Belum Dibayar</option>
-          </select>
+          <div className="flex gap-2">
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 font-medium"
+            >
+              <option value="">Semua Kategori</option>
+              <option value="Guru/Internal">Guru / Internal</option>
+              <option value="Wali Santri">Wali Santri</option>
+              <option value="Alumni">Alumni</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 font-medium"
+            >
+              <option value="">Status Bayar</option>
+              <option value="Lunas">Sudah Lunas</option>
+              <option value="Belum">Belum Dibayar</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -342,7 +492,7 @@ export default function RekomendasiPage() {
               <RefreshCw className="w-6 h-6 animate-spin text-emerald-600 mx-auto mb-2" />
               <span className="text-xs">Memuat rekap perekomendasi...</span>
             </div>
-          ) : groupedList.length === 0 ? (
+          ) : filteredGroupedList.length === 0 ? (
             <div className="p-12 text-center text-slate-400">
               <Award className="w-10 h-10 text-slate-300 mx-auto mb-2" />
               <p className="font-semibold text-slate-700 text-sm">Belum ada data rekomendasi</p>
@@ -359,13 +509,14 @@ export default function RekomendasiPage() {
                     <th className="py-3 px-3 font-semibold">Daftar Siswa</th>
                     <th className="py-3 px-3 font-semibold">Total Apresiasi</th>
                     <th className="py-3 px-3 font-semibold">Status Bayar</th>
+                    <th className="py-3 px-3 font-semibold text-right no-print">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-sans">
-                  {groupedList.map((g, idx) => {
+                  {filteredGroupedList.map((g, idx) => {
                     const isAllPaid = g.unpaidAmount === 0 && g.totalAmount > 0;
                     return (
-                      <tr key={idx} className="hover:bg-slate-50/80">
+                      <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3 px-3 text-slate-400 font-mono text-[11px]">{idx + 1}</td>
                         <td className="py-3 px-3 font-bold text-slate-900 text-sm">
                           {g.recommenderName}
@@ -379,12 +530,21 @@ export default function RekomendasiPage() {
                           {g.studentCount} Siswa
                         </td>
                         <td className="py-3 px-3">
-                          <div className="max-w-xs text-[11px] text-slate-600 space-y-0.5">
+                          <div className="max-w-xs text-[11px] text-slate-600 space-y-1">
                             {g.students.map((st: any) => (
-                              <div key={st.id} className="flex items-center gap-1">
+                              <div key={st.id} className="flex items-center gap-1.5 flex-wrap">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                                 <span className="font-medium text-slate-800">{st.studentName}</span>
-                                <span className="text-slate-400">({st.jenjang})</span>
+                                <span className="text-slate-400 text-[10px]">({st.jenjang})</span>
+                                {g.students.length > 1 && (
+                                  <button
+                                    onClick={() => handleEditStudentFromGroup(st, g)}
+                                    className="text-[10px] text-emerald-600 hover:text-emerald-800 underline ml-1"
+                                    title="Edit rincian santri ini"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -406,6 +566,25 @@ export default function RekomendasiPage() {
                               Belum Dibayar
                             </span>
                           )}
+                        </td>
+                        <td className="py-3 px-3 text-right no-print">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handleOpenEditGroup(g)}
+                              className="px-2.5 py-1 text-slate-700 hover:text-emerald-700 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-xs font-semibold transition flex items-center gap-1 shadow-sm"
+                              title="Edit Data Rekomendasi"
+                            >
+                              <Edit2 className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              onClick={() => handleDeleteGroup(g)}
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 rounded-lg transition shadow-sm"
+                              title="Hapus Data Rekomendasi"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -435,8 +614,8 @@ export default function RekomendasiPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-sans">
-                {recommendations.map((r, idx) => (
-                  <tr key={r.id} className="hover:bg-slate-50/80">
+                {filteredRecommendations.map((r, idx) => (
+                  <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px]">{idx + 1}</td>
                     <td className="py-2.5 px-3 font-bold text-slate-900">{r.student?.namaLengkap}</td>
                     <td className="py-2.5 px-3">
@@ -464,7 +643,9 @@ export default function RekomendasiPage() {
                       <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => {
+                            setEditingItem(r);
                             setFormData({
+                              id: r.id,
                               studentId: r.studentId,
                               recommenderName: r.recommenderName,
                               recommenderCategory: r.recommenderCategory,
@@ -474,14 +655,15 @@ export default function RekomendasiPage() {
                             });
                             setShowAddModal(true);
                           }}
-                          className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition"
+                          className="px-2 py-1 text-slate-600 hover:text-emerald-700 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-xs font-semibold transition flex items-center gap-1 shadow-sm"
                           title="Edit"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Edit</span>
                         </button>
                         <button
-                          onClick={() => handleDelete(r.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                          onClick={() => handleDelete(r.id, r.student?.namaLengkap)}
+                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 rounded-lg transition shadow-sm"
                           title="Hapus"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -496,34 +678,46 @@ export default function RekomendasiPage() {
         </div>
       )}
 
-      {/* Modal Add / Edit Rekomendasi */}
+      {/* Modal Add / Edit Individual Rekomendasi */}
       {showAddModal && (
         <Modal
           isOpen={true}
-          onClose={() => setShowAddModal(false)}
-          title="Tambah / Edit Data Rekomendasi"
+          onClose={() => {
+            setShowAddModal(false);
+            setEditingItem(null);
+          }}
+          title={formData.id ? `Edit Data Rekomendasi` : 'Tambah Data Rekomendasi'}
           maxWidth="md"
         >
-          <form onSubmit={handleSave} className="space-y-3 text-xs">
+          <form onSubmit={handleSave} className="space-y-3.5 text-xs">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Pilih Siswa</label>
+              <label className="block font-medium text-slate-700 mb-1">
+                Pilih Santri <span className="text-rose-500">*</span>
+              </label>
               <select
                 value={formData.studentId}
                 onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
                 required
               >
-                <option value="">-- Pilih Siswa --</option>
+                <option value="">-- Pilih Santri --</option>
                 {activeStudents.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.namaLengkap} ({s.jenjang})
                   </option>
                 ))}
+                {formData.studentId && !activeStudents.some((s) => s.id === formData.studentId) && (
+                  <option value={formData.studentId}>
+                    {editingItem?.student?.namaLengkap || editingItem?.studentName || 'Santri Terpilih'} ({editingItem?.student?.jenjang || editingItem?.jenjang || '-'})
+                  </option>
+                )}
               </select>
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Nama Pemberi Rekomendasi</label>
+              <label className="block font-medium text-slate-700 mb-1">
+                Nama Pemberi Rekomendasi <span className="text-rose-500">*</span>
+              </label>
               <input
                 type="text"
                 placeholder="Contoh: Ust. Ahmad, H. Fulan, dll."
@@ -589,7 +783,7 @@ export default function RekomendasiPage() {
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                 rows={2}
-                placeholder="Catatan tambahan..."
+                placeholder="Catatan tambahan (rekening tujuan, tanggal pencairan, dll.)..."
                 className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
               />
             </div>
@@ -597,20 +791,169 @@ export default function RekomendasiPage() {
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
-                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50"
+                onClick={() => {
+                  setShowAddModal(false);
+                  setEditingItem(null);
+                }}
+                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-medium"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={actionLoading}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl disabled:opacity-50"
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl disabled:opacity-50 transition shadow-sm"
               >
-                {actionLoading ? 'Menyimpan...' : 'Simpan Rekomendasi'}
+                {actionLoading ? 'Menyimpan...' : formData.id ? 'Simpan Perubahan' : 'Simpan Rekomendasi'}
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Modal Multi-Student Recommender Manager (untuk perekomendasi dengan banyak siswa) */}
+      {showGroupEditModal && selectedGroup && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            setShowGroupEditModal(false);
+            setSelectedGroup(null);
+          }}
+          title={`Kelola Rekomendasi: ${selectedGroup.recommenderName}`}
+          maxWidth="lg"
+        >
+          <div className="space-y-5 text-xs">
+            {/* Form Ubah Nama Recommender */}
+            <form onSubmit={handleSaveGroupRecommender} className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
+              <div className="flex items-center gap-2">
+                <Edit2 className="w-4 h-4 text-emerald-600" />
+                <h3 className="font-bold text-slate-800 text-sm">
+                  Ubah Nama & Kategori Perekomendasi
+                </h3>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Perubahan nama atau kategori di bawah akan otomatis diperbarui untuk seluruh <strong>{selectedGroup.studentCount} santri</strong> terkait.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">
+                    Nama Pemberi Rekomendasi <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={groupFormData.recommenderName}
+                    onChange={(e) => setGroupFormData({ ...groupFormData, recommenderName: e.target.value })}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 font-semibold"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Kategori</label>
+                  <select
+                    value={groupFormData.recommenderCategory}
+                    onChange={(e) => setGroupFormData({ ...groupFormData, recommenderCategory: e.target.value })}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="Guru/Internal">Guru / Internal</option>
+                    <option value="Wali Santri">Wali Santri</option>
+                    <option value="Alumni">Alumni</option>
+                    <option value="Lainnya">Lainnya</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-sm disabled:opacity-50"
+                >
+                  {actionLoading ? 'Menyimpan...' : 'Perbarui Nama Perekomendasi'}
+                </button>
+              </div>
+            </form>
+
+            {/* List Santri Terkait */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="font-bold text-slate-800 text-xs">
+                  Daftar Santri Direkomendasikan ({selectedGroup.students.length})
+                </h4>
+                <span className="text-[11px] text-slate-500">
+                  Total: <strong className="text-emerald-700">{formatCurrency(selectedGroup.totalAmount)}</strong>
+                </span>
+              </div>
+
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-100/70 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-3 font-semibold">Santri</th>
+                      <th className="py-2 px-3 font-semibold">Jenjang</th>
+                      <th className="py-2 px-3 font-semibold">Nominal</th>
+                      <th className="py-2 px-3 font-semibold">Status</th>
+                      <th className="py-2 px-3 font-semibold text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {selectedGroup.students.map((st: any) => (
+                      <tr key={st.id} className="hover:bg-slate-50">
+                        <td className="py-2 px-3 font-bold text-slate-800">{st.studentName}</td>
+                        <td className="py-2 px-3 text-slate-600">{st.jenjang}</td>
+                        <td className="py-2 px-3 font-mono font-semibold text-emerald-700">{formatCurrency(st.amount)}</td>
+                        <td className="py-2 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              st.status === 'Lunas' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {st.status}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          <button
+                            onClick={() => handleEditStudentFromGroup(st, selectedGroup)}
+                            className="px-2 py-1 text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] font-semibold transition"
+                          >
+                            Edit Rincian
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(`Hapus seluruh ${selectedGroup.studentCount} rekomendasi oleh "${selectedGroup.recommenderName}"?`)) {
+                    setShowGroupEditModal(false);
+                    handleDeleteGroup(selectedGroup);
+                  }
+                }}
+                className="text-rose-600 hover:text-rose-700 text-xs font-semibold flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus Seluruh Rekomendasi Perekomendasi Ini</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGroupEditModal(false);
+                  setSelectedGroup(null);
+                }}
+                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-medium"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

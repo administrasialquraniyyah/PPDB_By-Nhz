@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { InterviewRepository } from '@/lib/interviewStorage';
 
+export const dynamic = 'force-dynamic';
+
 // GET /api/interviews - Get all interview schedules and latest sessions for the queue list
 export async function GET(request: NextRequest) {
   try {

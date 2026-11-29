@@ -138,7 +138,7 @@ export async function POST(request: Request) {
     if (errorResponse) return errorResponse;
 
     const body = await request.json();
-    const { studentId, recommenderName, recommenderCategory = 'Guru/Internal', appreciationAmount, paymentStatus = 'Belum', notes } = body;
+    const { id, studentId, recommenderName, recommenderCategory = 'Guru/Internal', appreciationAmount, paymentStatus = 'Belum', notes } = body;
 
     if (!studentId || !recommenderName) {
       return NextResponse.json({ success: false, error: 'Siswa dan Nama Perekomendasi wajib diisi' }, { status: 400 });
@@ -158,23 +158,127 @@ export async function POST(request: Request) {
       }
     }
 
-    const rec = await prisma.recommendation.upsert({
-      where: { studentId },
-      create: {
-        studentId,
+    let rec;
+    if (id) {
+      // Direct update by ID
+      rec = await prisma.recommendation.update({
+        where: { id },
+        data: {
+          studentId,
+          recommenderName: recommenderName.trim(),
+          recommenderCategory,
+          appreciationAmount: Number(appreciationAmount) || (recommenderCategory === 'Wali Santri' ? 250000 : 500000),
+          paymentStatus,
+          paymentDate: paymentStatus === 'Lunas' ? new Date() : null,
+          notes,
+        },
+        include: {
+          student: true,
+        },
+      });
+    } else {
+      // Upsert by studentId
+      rec = await prisma.recommendation.upsert({
+        where: { studentId },
+        create: {
+          studentId,
+          recommenderName: recommenderName.trim(),
+          recommenderCategory,
+          appreciationAmount: Number(appreciationAmount) || (recommenderCategory === 'Wali Santri' ? 250000 : 500000),
+          paymentStatus,
+          paymentDate: paymentStatus === 'Lunas' ? new Date() : null,
+          notes,
+        },
+        update: {
+          recommenderName: recommenderName.trim(),
+          recommenderCategory,
+          appreciationAmount: Number(appreciationAmount),
+          paymentStatus,
+          paymentDate: paymentStatus === 'Lunas' ? new Date() : null,
+          notes,
+        },
+        include: {
+          student: true,
+        },
+      });
+    }
+
+    triggerAutoBackup();
+
+    return NextResponse.json({ success: true, data: rec, message: 'Data rekomendasi berhasil disimpan' });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const { user, errorResponse } = await verifySession(['ADMIN', 'PANITIA', 'UNIT']);
+    if (errorResponse) return errorResponse;
+
+    const body = await request.json();
+    const { mode, id, oldRecommenderName, recommenderName, recommenderCategory, studentId, appreciationAmount, paymentStatus, notes } = body;
+
+    // Mode 1: Bulk update recommender name and category across all their students
+    if (mode === 'bulk_recommender' || (oldRecommenderName && recommenderName && !id)) {
+      if (user?.role === 'UNIT' && user?.jenjangScope) {
+        return NextResponse.json(
+          { success: false, error: 'Akses ditolak: Hanya Admin/Panitia yang dapat memperbarui kelompok perekomendasi' },
+          { status: 403 }
+        );
+      }
+      if (!oldRecommenderName || !recommenderName) {
+        return NextResponse.json({ success: false, error: 'Nama lama dan nama baru wajib diisi' }, { status: 400 });
+      }
+
+      const updateData: any = {
         recommenderName: recommenderName.trim(),
-        recommenderCategory,
-        appreciationAmount: Number(appreciationAmount) || (recommenderCategory === 'Wali Santri' ? 250000 : 500000),
-        paymentStatus,
-        notes,
-      },
-      update: {
-        recommenderName: recommenderName.trim(),
-        recommenderCategory,
-        appreciationAmount: Number(appreciationAmount),
-        paymentStatus,
-        notes,
-      },
+      };
+      if (recommenderCategory) {
+        updateData.recommenderCategory = recommenderCategory;
+      }
+
+      await prisma.recommendation.updateMany({
+        where: { recommenderName: oldRecommenderName.trim() },
+        data: updateData,
+      });
+
+      triggerAutoBackup();
+      return NextResponse.json({ success: true, message: 'Nama pemberi rekomendasi berhasil diperbarui untuk semua siswa terkait' });
+    }
+
+    // Mode 2: Update specific recommendation by ID
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'ID rekomendasi wajib disertakan' }, { status: 400 });
+    }
+
+    if (user?.role === 'UNIT' && user?.jenjangScope) {
+      const existing = await prisma.recommendation.findUnique({
+        where: { id },
+        include: { student: { select: { jenjang: true } } },
+      });
+      if (!existing || existing.student.jenjang !== user.jenjangScope) {
+        return NextResponse.json(
+          { success: false, error: `Akses ditolak: Anda hanya dapat mengubah rekomendasi siswa Unit ${user.jenjangScope}` },
+          { status: 403 }
+        );
+      }
+    }
+
+    const updateData: any = {};
+    if (studentId) updateData.studentId = studentId;
+    if (recommenderName) updateData.recommenderName = recommenderName.trim();
+    if (recommenderCategory) updateData.recommenderCategory = recommenderCategory;
+    if (appreciationAmount !== undefined) updateData.appreciationAmount = Number(appreciationAmount);
+    if (paymentStatus) {
+      updateData.paymentStatus = paymentStatus;
+      updateData.paymentDate = paymentStatus === 'Lunas' ? new Date() : null;
+    }
+    if (notes !== undefined) updateData.notes = notes;
+
+    const rec = await prisma.recommendation.update({
+      where: { id },
+      data: updateData,
       include: {
         student: true,
       },
@@ -182,7 +286,7 @@ export async function POST(request: Request) {
 
     triggerAutoBackup();
 
-    return NextResponse.json({ success: true, data: rec, message: 'Data rekomendasi berhasil disimpan' });
+    return NextResponse.json({ success: true, data: rec, message: 'Data rekomendasi berhasil diperbarui' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -195,31 +299,45 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
+    const recommenderName = searchParams.get('recommenderName');
 
-    if (!id) {
-      return NextResponse.json({ success: false, error: 'ID rekomendasi wajib disertakan' }, { status: 400 });
+    if (id) {
+      if (user?.role === 'UNIT' && user?.jenjangScope) {
+        const existing = await prisma.recommendation.findUnique({
+          where: { id },
+          include: { student: { select: { jenjang: true } } },
+        });
+        if (!existing || existing.student.jenjang !== user.jenjangScope) {
+          return NextResponse.json(
+            { success: false, error: `Akses ditolak: Anda hanya dapat menghapus rekomendasi siswa Unit ${user.jenjangScope}` },
+            { status: 403 }
+          );
+        }
+      }
+
+      await prisma.recommendation.delete({
+        where: { id },
+      });
+      triggerAutoBackup();
+      return NextResponse.json({ success: true, message: 'Rekomendasi berhasil dihapus' });
     }
 
-    if (user?.role === 'UNIT' && user?.jenjangScope) {
-      const existing = await prisma.recommendation.findUnique({
-        where: { id },
-        include: { student: { select: { jenjang: true } } },
-      });
-      if (!existing || existing.student.jenjang !== user.jenjangScope) {
+    if (recommenderName) {
+      if (user?.role === 'UNIT' && user?.jenjangScope) {
         return NextResponse.json(
-          { success: false, error: `Akses ditolak: Anda hanya dapat menghapus rekomendasi siswa Unit ${user.jenjangScope}` },
+          { success: false, error: 'Akses ditolak: Hanya Admin/Panitia yang dapat menghapus data kelompok perekomendasi' },
           { status: 403 }
         );
       }
+
+      await prisma.recommendation.deleteMany({
+        where: { recommenderName: recommenderName.trim() },
+      });
+      triggerAutoBackup();
+      return NextResponse.json({ success: true, message: `Semua rekomendasi dari ${recommenderName} berhasil dihapus` });
     }
 
-    await prisma.recommendation.delete({
-      where: { id },
-    });
-
-    triggerAutoBackup();
-
-    return NextResponse.json({ success: true, message: 'Rekomendasi berhasil dihapus' });
+    return NextResponse.json({ success: false, error: 'ID atau nama perekomendasi wajib disertakan' }, { status: 400 });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
