@@ -71,6 +71,7 @@ export default function RekeningPage() {
   const [copyCardImageSuccess, setCopyCardImageSuccess] = useState(false);
   const [downloadingCardImage, setDownloadingCardImage] = useState(false);
   const [cardToast, setCardToast] = useState<string | null>(null);
+  const [savingTagihan, setSavingTagihan] = useState(false);
 
   // Mass Import Modal
   const [showImportModal, setShowImportModal] = useState(false);
@@ -140,15 +141,26 @@ export default function RekeningPage() {
     let uangPembangunan = 6000000;
     let baseItems: Array<{ id: string; nama: string; nominal: number; isDiscount?: boolean }> = [];
 
-    if (j.includes('SMA')) {
+    if (j.includes('INTERNASIONAL')) {
+      kelas = 'Kelas Internasional';
+      uangPembangunan = 6000000;
+      baseItems = [
+        { id: 'spp', nama: 'Uang Infaq Bulanan', nominal: 1950000 },
+        { id: 'perlengkapan', nama: 'Uang Perlengkapan', nominal: 3600000 },
+        { id: 'peralatan', nama: 'Uang Peralatan', nominal: 1300000 },
+        { id: 'buku', nama: 'Uang Buku Paket', nominal: 2100000 },
+        { id: 'kegiatan', nama: 'Uang Kegiatan 1 Tahun', nominal: 2100000 },
+        { id: 'pembangunan', nama: 'Uang Pembangunan / Gedung', nominal: uangPembangunan },
+      ];
+    } else if (j.includes('SMA')) {
       kelas = 'Kelas 10 SMA IT';
       uangPembangunan = 6000000;
       baseItems = [
-        { id: 'spp', nama: 'SPP Bulan Juli', nominal: 1650000 },
-        { id: 'perlengkapan', nama: 'Perlengkapan Santri', nominal: 3600000 },
-        { id: 'kegiatan', nama: 'Kegiatan Tahunan', nominal: 1000000 },
-        { id: 'peralatan', nama: 'Peralatan Santri', nominal: 2100000 },
-        { id: 'buku', nama: 'Buku Paket Pembelajaran', nominal: 2100000 },
+        { id: 'spp', nama: 'Uang Infaq Bulanan', nominal: 1650000 },
+        { id: 'perlengkapan', nama: 'Uang Perlengkapan', nominal: 3600000 },
+        { id: 'peralatan', nama: 'Uang Peralatan', nominal: 1000000 },
+        { id: 'buku', nama: 'Uang Buku Paket', nominal: 2100000 },
+        { id: 'kegiatan', nama: 'Uang Kegiatan 1 Tahun', nominal: 2100000 },
         { id: 'pembangunan', nama: 'Uang Pembangunan / Gedung', nominal: uangPembangunan },
       ];
     } else if (j.includes('SD')) {
@@ -156,21 +168,22 @@ export default function RekeningPage() {
       const perlengkapan = isP ? 1450000 : 1300000;
       uangPembangunan = 5500000;
       baseItems = [
-        { id: 'spp', nama: 'SPP Bulan Juli', nominal: 550000 },
-        { id: 'perlengkapan', nama: `Perlengkapan Santri (${isP ? 'Putri' : 'Putra'})`, nominal: perlengkapan },
-        { id: 'kegiatan', nama: 'Kegiatan Tahunan', nominal: 100000 },
-        { id: 'peralatan', nama: 'Peralatan Santri', nominal: 1600000 },
-        { id: 'buku', nama: 'Buku Paket Pembelajaran', nominal: 2300000 },
+        { id: 'spp', nama: 'Uang Infaq Bulanan', nominal: 550000 },
+        { id: 'perlengkapan', nama: `Uang Perlengkapan (${isP ? 'Putri' : 'Putra'})`, nominal: perlengkapan },
+        { id: 'peralatan', nama: 'Uang Peralatan', nominal: 100000 },
+        { id: 'buku', nama: 'Uang Buku Paket', nominal: 1600000 },
+        { id: 'kegiatan', nama: 'Uang Kegiatan 1 Tahun', nominal: 2300000 },
         { id: 'pembangunan', nama: 'Uang Pembangunan / Gedung', nominal: uangPembangunan },
       ];
     } else if (j.includes('TK') || j.includes('PAUD')) {
-      kelas = 'Kelas TK A IT';
+      const isTKB = j.includes('TK-B') || j.includes('TKB');
+      kelas = isTKB ? 'Kelas TK B IT' : 'Kelas TK A IT';
       uangPembangunan = 1500000;
       baseItems = [
-        { id: 'spp', nama: 'SPP Bulan Juli', nominal: 400000 },
-        { id: 'perlengkapan', nama: 'Perlengkapan Santri', nominal: 1050000 },
-        { id: 'peralatan', nama: 'Peralatan Santri', nominal: 700000 },
-        { id: 'buku', nama: 'Buku Paket Pembelajaran', nominal: 1000000 },
+        { id: 'spp', nama: 'Uang Infaq Bulanan', nominal: 400000 },
+        { id: 'perlengkapan', nama: 'Uang Perlengkapan', nominal: 1050000 },
+        { id: 'buku', nama: 'Uang Buku Paket', nominal: 700000 },
+        { id: 'kegiatan', nama: 'Uang Kegiatan 1 Tahun', nominal: isTKB ? 1500000 : 1000000 },
         { id: 'pembangunan', nama: 'Uang Pembangunan / Gedung', nominal: uangPembangunan },
       ];
     } else {
@@ -178,11 +191,11 @@ export default function RekeningPage() {
       kelas = 'Kelas 7 SMP IT';
       uangPembangunan = 6000000;
       baseItems = [
-        { id: 'spp', nama: 'SPP Bulan Juli', nominal: 1600000 },
-        { id: 'perlengkapan', nama: 'Perlengkapan Santri', nominal: 3300000 },
-        { id: 'kegiatan', nama: 'Kegiatan Tahunan', nominal: 900000 },
-        { id: 'peralatan', nama: 'Peralatan Santri', nominal: 1950000 },
-        { id: 'buku', nama: 'Buku Paket Pembelajaran', nominal: 2100000 },
+        { id: 'spp', nama: 'Uang Infaq Bulanan', nominal: 1600000 },
+        { id: 'perlengkapan', nama: 'Uang Perlengkapan', nominal: 3300000 },
+        { id: 'peralatan', nama: 'Uang Peralatan', nominal: 900000 },
+        { id: 'buku', nama: 'Uang Buku Paket', nominal: 1950000 },
+        { id: 'kegiatan', nama: 'Uang Kegiatan 1 Tahun', nominal: 2100000 },
         { id: 'pembangunan', nama: 'Uang Pembangunan / Gedung', nominal: uangPembangunan },
       ];
     }
@@ -212,9 +225,15 @@ export default function RekeningPage() {
   const openCardModal = (account: any) => {
     const s = account.student;
     const gel = s?.gelombang || 'Gelombang 1';
-    const initial = getDraftTagihan(s?.jenjang, s?.jenisKelamin, gel);
-    setCustomTagihanItems(initial.items);
-    setCustomKelas(initial.kelas);
+    const draftData = getDraftTagihan(s?.jenjang, s?.jenisKelamin, gel);
+
+    // If savedTagihan exists in DB, use it; otherwise use draft default
+    if (account.savedTagihan && Array.isArray(account.savedTagihan) && account.savedTagihan.length > 0) {
+      setCustomTagihanItems(account.savedTagihan as any[]);
+    } else {
+      setCustomTagihanItems(draftData.items);
+    }
+    setCustomKelas(draftData.kelas);
     setSelectedGelombang(gel);
     setSelectedCardAccount(account);
   };
@@ -230,6 +249,31 @@ export default function RekeningPage() {
     const s = selectedCardAccount?.student;
     const def = getDraftTagihan(s?.jenjang, s?.jenisKelamin, selectedGelombang || s?.gelombang);
     setCustomTagihanItems(def.items);
+  };
+
+  const handleSaveTagihan = async () => {
+    if (!selectedCardAccount?.id) return;
+    setSavingTagihan(true);
+    try {
+      const res = await fetch('/api/bank-accounts', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: selectedCardAccount.id, savedTagihan: customTagihanItems }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || 'Gagal menyimpan');
+      // Sync local accounts state so re-opening modal uses saved data
+      setAccounts((prev: any[]) => prev.map((a: any) =>
+        a.id === selectedCardAccount.id ? { ...a, savedTagihan: customTagihanItems } : a
+      ));
+      setSelectedCardAccount((prev: any) => prev ? { ...prev, savedTagihan: customTagihanItems } : prev);
+      setCardToast('✅ Tagihan berhasil disimpan.');
+      setTimeout(() => setCardToast(null), 3000);
+    } catch (err: any) {
+      alert('Gagal menyimpan tagihan: ' + (err.message || 'Terjadi kesalahan sistem'));
+    } finally {
+      setSavingTagihan(false);
+    }
   };
 
   const handleCopyWhatsApp = (account: any, items?: any[], totalVal?: number, kelasName?: string) => {
@@ -1685,6 +1729,24 @@ Terima kasih.`;
                       >
                         <RotateCcw className="w-3 h-3 text-slate-500" />
                         <span>Reset</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveTagihan}
+                        disabled={savingTagihan}
+                        title="Simpan perubahan nominal tagihan"
+                        className="px-2 py-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-[10px] font-bold flex items-center gap-1 transition shadow-xs"
+                      >
+                        {savingTagihan ? (
+                          <>
+                            <RefreshCw className="w-3 h-3 animate-spin" />
+                            <span>Menyimpan...</span>
+                          </>
+                        ) : (
+                          <>
+                            💾 <span>Simpan Tagihan</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>

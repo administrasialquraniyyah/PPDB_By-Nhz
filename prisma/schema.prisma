@@ -144,6 +144,7 @@ model BankAccount {
   idNasabah     String?   @map("id_nasabah")
   createdDate   DateTime? @map("created_date")
   notes         String?   @db.Text
+  savedTagihan  Json?     @map("saved_tagihan")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 

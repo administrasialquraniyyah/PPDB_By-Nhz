@@ -419,6 +419,61 @@ export async function PUT(request: Request) {
   }
 }
 
+export async function PATCH(request: Request) {
+  try {
+    const { user, errorResponse } = await verifySession(['ADMIN', 'PANITIA', 'UNIT']);
+    if (errorResponse) return errorResponse;
+
+    const body = await request.json();
+    const { id, studentId, recommenderName, recommenderCategory, appreciationAmount, paymentStatus, notes } = body;
+
+    const targetId = id;
+    if (!targetId && !studentId) {
+      return NextResponse.json({ success: false, error: 'ID atau studentId rekomendasi wajib disertakan' }, { status: 400 });
+    }
+
+    const existing = await prisma.recommendation.findFirst({
+      where: targetId ? { id: targetId } : { studentId },
+      include: { student: { select: { jenjang: true } } },
+    });
+
+    if (!existing) {
+      return NextResponse.json({ success: false, error: 'Data rekomendasi tidak ditemukan' }, { status: 404 });
+    }
+
+    if (user?.role === 'UNIT' && user?.jenjangScope) {
+      if (existing.student.jenjang !== user.jenjangScope) {
+        return NextResponse.json(
+          { success: false, error: `Akses ditolak: Anda hanya dapat mengedit rekomendasi siswa Unit ${user.jenjangScope}` },
+          { status: 403 }
+        );
+      }
+    }
+
+    const updateData: any = {};
+    if (recommenderName !== undefined) updateData.recommenderName = recommenderName.trim();
+    if (recommenderCategory !== undefined) updateData.recommenderCategory = recommenderCategory;
+    if (appreciationAmount !== undefined) updateData.appreciationAmount = Number(appreciationAmount);
+    if (paymentStatus !== undefined) {
+      updateData.paymentStatus = paymentStatus;
+      updateData.paymentDate = paymentStatus === 'Lunas' ? new Date() : null;
+    }
+    if (notes !== undefined) updateData.notes = notes;
+
+    const updated = await prisma.recommendation.update({
+      where: { id: existing.id },
+      data: updateData,
+      include: { student: true },
+    });
+
+    triggerAutoBackup();
+
+    return NextResponse.json({ success: true, data: updated, message: 'Data rekomendasi berhasil diperbarui' });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
 export async function DELETE(request: Request) {
   try {
     const { user, errorResponse } = await verifySession(['ADMIN', 'PANITIA', 'UNIT']);

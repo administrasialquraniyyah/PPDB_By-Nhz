@@ -38,6 +38,26 @@ function getBillsForStudent(jenjang: string, jk: string): {
   const normJenjang = (jenjang || 'SMP').toUpperCase();
   const isFemale = (jk || '').toUpperCase().startsWith('P');
 
+  // INTERNASIONAL (must check before SMA)
+  if (normJenjang.includes('INTERNASIONAL')) {
+    const items: BillItem[] = [
+      ...SPP_SCHEDULE.map((s) => ({
+        kodeProduk: s.kode,
+        tanggalMulai: s.tgl,
+        jangkaWaktu: 1,
+        setiapTanggal: 1,
+        periode: 'Bulanan',
+        amount: 1950000,
+      })),
+      { kodeProduk: '167', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 3600000 },
+      { kodeProduk: '168', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 1300000 },
+      { kodeProduk: '169', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 2100000 },
+      { kodeProduk: '170', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 2100000 },
+      { kodeProduk: '171', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 6000000 },
+    ];
+    return { kodeGroup1: 'INTERNASIONAL', kodeGroup2: 'INT', keterangan: '', items };
+  }
+
   if (normJenjang.includes('SMA')) {
     const items: BillItem[] = [
       ...SPP_SCHEDULE.map((s) => ({
@@ -89,6 +109,7 @@ function getBillsForStudent(jenjang: string, jk: string): {
         amount: 400000,
       })),
       { kodeProduk: '167', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 1050000 },
+      { kodeProduk: '168', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 1000000 },
       { kodeProduk: '169', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 700000 },
       { kodeProduk: '170', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 1000000 },
       { kodeProduk: '171', tanggalMulai: '2026-01-01', jangkaWaktu: 1, setiapTanggal: 1, periode: 'Bulanan', amount: 1500000 },

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { triggerAutoBackup } from '@/lib/backupService';
 import { ensureDbSchema } from '@/lib/dbInit';
+import { verifySession } from '@/lib/authGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,11 +78,14 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const { user, errorResponse } = await verifySession(['ADMIN', 'PANITIA', 'UNIT']);
+    if (errorResponse) return errorResponse;
+
     const body = await request.json();
-    const { id, status, accountNumber, idNasabah, bankName, createdDate, notes, student } = body;
+    const { id, status, accountNumber, idNasabah, bankName, createdDate, notes, student, savedTagihan } = body;
 
     if (!id) {
-      return NextResponse.json({ success: false, error: 'ID rekening wajib disertakan' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'ID rekening wajib' }, { status: 400 });
     }
 
     const updated = await prisma.bankAccount.update({
@@ -93,6 +97,7 @@ export async function PUT(request: Request) {
         ...(bankName !== undefined ? { bankName } : {}),
         ...(createdDate !== undefined ? { createdDate: createdDate ? new Date(createdDate) : null } : {}),
         ...(notes !== undefined ? { notes } : {}),
+        ...(savedTagihan !== undefined ? { savedTagihan } : {}),
       },
       include: {
         student: true,
