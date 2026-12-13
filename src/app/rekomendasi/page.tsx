@@ -515,6 +515,12 @@ export default function RekomendasiPage() {
           </div>
         </div>
       </div>
+      <p className="px-1 text-xs text-slate-500">
+        Menampilkan rekomendasi siswa aktif untuk tahun ajaran {selectedYearName}
+        {' · '}status pembayaran: {statusFilter || 'semua status'}
+        {categoryFilter ? ` · kategori: ${categoryFilter}` : ''}
+        {userRole === 'UNIT' && jenjangScope ? ` · unit: ${jenjangScope}` : ''}
+      </p>
 
       {/* Content 1: Rekap per Pemberi Rekomendasi */}
       {tab === 'grouped' && (

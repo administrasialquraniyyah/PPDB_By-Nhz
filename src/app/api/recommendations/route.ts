@@ -139,6 +139,13 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
+      filters: {
+        academicYearId: academicYearId || null,
+        category: category || null,
+        paymentStatus: paymentStatus || null,
+        activeStudentsOnly: true,
+        jenjang: effectiveJenjang || null,
+      },
       summary: {
         totalStudents: recommendations.length,
         totalRecommenders: groupedList.length,

@@ -13,9 +13,10 @@ export interface AcademicYearItem {
 }
 
 export interface DbStatusInfo {
-  status: 'connected' | 'disconnected' | 'checking';
+  status: 'connected' | 'disconnected' | 'misconfigured' | 'checking';
   latencyMs: number;
   database: string;
+  schema: string | null;
   timestamp: string;
   error?: string;
   message?: string;
@@ -71,6 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     status: 'checking',
     latencyMs: 0,
     database: '',
+    schema: null,
     timestamp: '',
   });
 
@@ -79,28 +81,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const res = await fetch('/api/health');
       const data = await res.json();
-      if (res.ok && data.status === 'connected') {
-        setDbStatus({
-          status: 'connected',
-          latencyMs: data.latencyMs || 0,
-          database: data.database || 'postgres',
-          timestamp: data.timestamp || new Date().toISOString(),
-          message: data.message,
-        });
-      } else {
-        setDbStatus({
-          status: 'disconnected',
-          latencyMs: data.latencyMs || 0,
-          database: '',
-          timestamp: new Date().toISOString(),
-          error: data.error || 'Gagal terhubung ke database',
-        });
-      }
+      const status = res.ok && data.status === 'connected'
+        ? 'connected'
+        : data.status === 'misconfigured'
+          ? 'misconfigured'
+          : 'disconnected';
+
+      setDbStatus({
+        status,
+        latencyMs: data.latencyMs || 0,
+        database: data.database || '',
+        schema: data.schema ?? null,
+        timestamp: data.timestamp || new Date().toISOString(),
+        error: data.error,
+        message: data.message,
+      });
     } catch (err: any) {
       setDbStatus({
         status: 'disconnected',
         latencyMs: 0,
         database: '',
+        schema: null,
         timestamp: new Date().toISOString(),
         error: err.message || 'Koneksi gagal',
       });

@@ -8,7 +8,7 @@ Aplikasi web terpadu untuk mengelola **Database PPDB, Data Siswa Historis, Pembe
 ## 🌟 FITUR UTAMA & KESESUAIAN SPESIFIKASI
 
 ### 1. Database Terintegrasi Supabase (Bukan Sekadar Excel Converter)
-- **Database Utama**: Supabase PostgreSQL Cloud (Schema terisolasi: `ppdb`).
+- **Database Utama**: Supabase PostgreSQL Cloud. Schema aktif mengikuti `DATABASE_URL` setelah lokasi data diverifikasi dan ditampilkan oleh `/api/health` (`ppdb` hanya contoh konfigurasi).
 - **Data Persisten**: Tidak menggunakan LocalStorage sebagai database. Semua data siswa, pembayaran, rekening, dan kas tersimpan secara online dan permanen di Supabase.
 - **Multi-Tahun Ajaran (Historis)**: Data tahun ajaran lama (contoh: 2025/2026) tidak akan tertimpa oleh data tahun ajaran baru (contoh: 2026/2027). Pengguna dapat berpindah tahun ajaran secara instan.
 
@@ -114,7 +114,10 @@ npm start
 1. Push folder proyek ke repositori GitHub / GitLab.
 2. Buat proyek baru di [Vercel](https://vercel.com).
 3. Tambahkan **Environment Variables** di Vercel Dashboard:
-   - `DATABASE_URL`: `"postgresql://postgres.fnfcjpyaqzpncbnlktdq:Janganlupa461@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?schema=ppdb"`
-   - `DIRECT_URL`: `"postgresql://postgres.fnfcjpyaqzpncbnlktdq:Janganlupa461@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?schema=ppdb"`
-   - `NEXT_PUBLIC_SUPABASE_URL`: `"https://fnfcjpyaqzpncbnlktdq.supabase.co"`
+   - `DATABASE_URL`: `postgresql://<USER>:<PASSWORD>@<POOLER_HOST>:6543/<DATABASE>?schema=<VERIFIED_SCHEMA>&pgbouncer=true&connection_limit=1`
+   - `DIRECT_URL`: `postgresql://<USER>:<PASSWORD>@<DATABASE_HOST>:5432/<DATABASE>?schema=<VERIFIED_SCHEMA>`
+   - `NEXT_PUBLIC_SUPABASE_URL`: `https://<PROJECT_REF>.supabase.co`
+   - Sebelum memilih schema, verifikasi schema mana yang berisi tabel dan data aplikasi. `ppdb` pada `.env.example` hanyalah contoh; tanpa parameter `schema`, PostgreSQL umumnya menggunakan `public`.
+   - Setelah schema terverifikasi, gunakan nilai `schema` yang sama pada `DATABASE_URL` dan `DIRECT_URL` agar runtime dan Prisma CLI konsisten. `/api/health` melaporkan schema yang benar-benar aktif.
+   - Sebelum memakai API rekening bank, pastikan `bank_accounts.id_nasabah` sudah ada pada schema terpilih. Runtime tidak lagi menjalankan DDL otomatis; jika kolom belum ada, operator harus menyiapkan dan meninjau migrasi sebelum menerapkannya.
 4. Klik **Deploy**. Aplikasi akan online dan terhubung langsung ke database Supabase yang sama!
