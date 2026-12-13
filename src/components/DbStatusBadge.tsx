@@ -16,6 +16,7 @@ export default function DbStatusBadge() {
   };
 
   const isConnected = dbStatus.status === 'connected';
+  const isMisconfigured = dbStatus.status === 'misconfigured';
   const isChecking = dbStatus.status === 'checking' || testing;
 
   return (
@@ -41,9 +42,17 @@ export default function DbStatusBadge() {
           }`}
         />
         <span className="hidden sm:inline">
-          {isConnected ? 'Supabase Connected' : isChecking ? 'Checking...' : 'Disconnected'}
+          {isConnected
+            ? 'Supabase Connected'
+            : isChecking
+              ? 'Checking...'
+              : isMisconfigured
+                ? 'Configuration Issue'
+                : 'Disconnected'}
         </span>
-        <span className="sm:hidden">{isConnected ? 'Online' : 'Offline'}</span>
+        <span className="sm:hidden">
+          {isConnected ? 'Online' : isChecking ? 'Checking' : isMisconfigured ? 'Config' : 'Offline'}
+        </span>
         {isConnected && dbStatus.latencyMs > 0 && (
           <span className="text-[10px] text-emerald-600 font-mono hidden md:inline">
             ({dbStatus.latencyMs}ms)
@@ -92,13 +101,22 @@ export default function DbStatusBadge() {
                 )}
                 <div>
                   <div className="font-medium text-sm">
-                    {isConnected ? 'Database Terhubung & Aktif' : 'Koneksi Database Terputus'}
+                    {isConnected
+                      ? 'Database Terhubung & Aktif'
+                      : isMisconfigured
+                        ? 'Konfigurasi Database Perlu Diperiksa'
+                        : 'Koneksi Database Terputus'}
                   </div>
                   <p className="text-xs mt-0.5 opacity-80">
-                    {isConnected
-                      ? 'Semua data disimpan secara permanen di server cloud Supabase (Schema: ppdb).'
-                      : dbStatus.error || 'Aplikasi tidak dapat menghubungi server Supabase.'}
+                    {dbStatus.message ||
+                      dbStatus.error ||
+                      (isConnected
+                        ? 'Database Supabase terhubung.'
+                        : 'Aplikasi tidak dapat menghubungi server Supabase.')}
                   </p>
+                  {dbStatus.error && dbStatus.error !== dbStatus.message && (
+                    <p className="text-xs mt-1 opacity-80">{dbStatus.error}</p>
+                  )}
                 </div>
               </div>
 
@@ -109,7 +127,11 @@ export default function DbStatusBadge() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Active Schema:</span>
-                  <span className="font-semibold text-slate-800">ppdb</span>
+                  <span className="font-semibold text-slate-800">{dbStatus.schema || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">API Status:</span>
+                  <span className="font-semibold text-slate-800">{dbStatus.status}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Response Latency:</span>
