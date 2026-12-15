@@ -18,6 +18,43 @@ async function getFormFee(jenjang: string): Promise<number> {
   return jenjang.toUpperCase() === 'TK' ? 150000 : 300000;
 }
 
+function isValidUniqueId(val: string | null | undefined): boolean {
+  const s = (val || '').toString().trim();
+  if (!s || s.length < 6) return false;
+  const lower = s.toLowerCase();
+  if (['na', 'n/a', 'null', 'undefined', 'kosong', 'tidak ada'].includes(lower)) return false;
+  if (/^(.)\1+$/.test(s)) return false;
+  return true;
+}
+
+function isRowDuplicate(
+  row: { noPendaftaran?: string | null; nik?: string | null; nisn?: string | null; namaLengkap?: string | null; jenjang?: string | null },
+  existingList: Array<{ noPendaftaran?: string | null; nik?: string | null; nisn?: string | null; namaLengkap?: string | null; jenjang?: string | null }>
+): boolean {
+  const rNoPend = (row.noPendaftaran || '').toLowerCase().trim();
+  const rNik = (row.nik || '').toString().trim();
+  const rNisn = (row.nisn || '').toString().trim();
+  const rName = (row.namaLengkap || '').toLowerCase().trim();
+  const rJenjang = (row.jenjang || 'SMP').toUpperCase().trim();
+
+  return existingList.some((ex) => {
+    const exNoPend = (ex.noPendaftaran || '').toLowerCase().trim();
+    if (rNoPend && exNoPend && rNoPend === exNoPend) return true;
+
+    const exNik = (ex.nik || '').toString().trim();
+    if (isValidUniqueId(rNik) && isValidUniqueId(exNik) && rNik === exNik) return true;
+
+    const exNisn = (ex.nisn || '').toString().trim();
+    if (isValidUniqueId(rNisn) && isValidUniqueId(exNisn) && rNisn === exNisn) return true;
+
+    const exName = (ex.namaLengkap || '').toLowerCase().trim();
+    const exJenjang = (ex.jenjang || 'SMP').toUpperCase().trim();
+    if (rName && exName && rName === exName && rJenjang === exJenjang) return true;
+
+    return false;
+  });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { user, errorResponse } = await verifySession(['ADMIN', 'PANITIA', 'UNIT']);
@@ -62,33 +99,7 @@ export async function POST(request: NextRequest) {
       const allExisting = [...existingApplicants, ...existingStudents];
 
       const processedRows = parsed.rows.map((r) => {
-        const rNoPend = (r.noPendaftaran || '').toLowerCase().trim();
-        const rNik = (r.nik || '').toString().trim();
-        const rNisn = (r.nisn || '').toString().trim();
-        const rName = (r.namaLengkap || '').toLowerCase().trim();
-        const rJenjang = (r.jenjang || 'SMP').toUpperCase().trim();
-
-        const isDuplicate = allExisting.some((ex) => {
-          // 1. Cek No. Registrasi / Pendaftaran (e.g. ALQ-2026-000012)
-          const exNoPend = (ex.noPendaftaran || '').toLowerCase().trim();
-          if (rNoPend && exNoPend && rNoPend === exNoPend) return true;
-
-          // 2. Cek NIK
-          const exNik = (ex.nik || '').toString().trim();
-          if (rNik && exNik && rNik === exNik) return true;
-
-          // 3. Cek NISN
-          const exNisn = (ex.nisn || '').toString().trim();
-          if (rNisn && exNisn && rNisn === exNisn) return true;
-
-          // 4. Cek Nama Lengkap + Jenjang
-          const exName = (ex.namaLengkap || '').toLowerCase().trim();
-          const exJenjang = (ex.jenjang || 'SMP').toUpperCase().trim();
-          if (rName && exName && rName === exName && rJenjang === exJenjang) return true;
-
-          return false;
-        });
-
+        const isDuplicate = isRowDuplicate(r, allExisting);
         return { ...r, isDuplicate };
       });
 
@@ -183,29 +194,8 @@ async function commitApplicants({
     const cleanName = (r.namaLengkap || '').trim();
     if (!cleanName) continue;
 
-    const rNoPend = (r.noPendaftaran || '').toLowerCase().trim();
-    const rNik = (r.nik || '').toString().trim();
-    const rNisn = (r.nisn || '').toString().trim();
-    const rName = cleanName.toLowerCase();
-    const rJenjang = jenjang;
-
     // Strict deduplication check
-    const isDup = r.isDuplicate || allExisting.some((ex) => {
-      const exNoPend = (ex.noPendaftaran || '').toLowerCase().trim();
-      if (rNoPend && exNoPend && rNoPend === exNoPend) return true;
-
-      const exNik = (ex.nik || '').toString().trim();
-      if (rNik && exNik && rNik === exNik) return true;
-
-      const exNisn = (ex.nisn || '').toString().trim();
-      if (rNisn && exNisn && rNisn === exNisn) return true;
-
-      const exName = (ex.namaLengkap || '').toLowerCase().trim();
-      const exJenjang = (ex.jenjang || 'SMP').toUpperCase().trim();
-      if (rName === exName && rJenjang === exJenjang) return true;
-
-      return false;
-    });
+    const isDup = r.isDuplicate || isRowDuplicate({ ...r, namaLengkap: cleanName, jenjang }, allExisting);
 
     if (isDup) {
       skippedList.push({ nama: cleanName, reason: 'Duplikat (Sudah ada di database)' });
