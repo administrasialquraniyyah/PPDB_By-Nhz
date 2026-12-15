@@ -80,7 +80,7 @@ export default function Navbar() {
   if (pathname === '/login') return null;
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 py-2 sm:px-6">
+    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 py-2 sm:px-6 no-print">
       <div className="flex items-center justify-between gap-3 max-w-[1600px] mx-auto">
         {/* Left: Mobile Toggle & Brand Logo */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
