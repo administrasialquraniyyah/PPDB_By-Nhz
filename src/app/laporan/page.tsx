@@ -19,13 +19,36 @@ import {
   CreditCard,
   UserCheck,
   Wallet,
+  Plus,
+  Trash2,
+  ArrowDownCircle,
+  ArrowUpCircle,
 } from 'lucide-react';
 
 export default function LaporanPage() {
   const { selectedYearId, selectedYearName } = useApp();
 
+  const [activeTab, setActiveTab] = useState<'du' | 'formulir'>('du');
   const [students, setStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Formulir Finance States
+  const [formSummary, setFormSummary] = useState<any>(null);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [loadingFormFinance, setLoadingFormFinance] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [filterSumberDana, setFilterSumberDana] = useState('ALL');
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [savingExpense, setSavingExpense] = useState(false);
+  const [expenseForm, setExpenseForm] = useState({
+    date: new Date().toISOString().split('T')[0],
+    description: '',
+    category: 'Operasional PPDB',
+    amount: '',
+    paymentMethod: 'Cash',
+    receiptUrl: '',
+  });
 
   // Filters
   const [jenjang, setJenjang] = useState('');
@@ -72,6 +95,99 @@ export default function LaporanPage() {
     statusDaftarUlang,
     hasRekomendasi,
   ]);
+
+  const fetchFormulirFinance = async () => {
+    if (!selectedYearId) return;
+    setLoadingFormFinance(true);
+    try {
+      const params = new URLSearchParams();
+      params.append('academicYearId', selectedYearId);
+      if (startDate) params.append('startDate', startDate);
+      if (endDate) params.append('endDate', endDate);
+      if (filterSumberDana && filterSumberDana !== 'ALL') {
+        params.append('paymentMethod', filterSumberDana);
+      }
+      const res = await fetch(`/api/expenses?${params.toString()}`);
+      const json = await res.json();
+      if (json.success) {
+        setFormSummary(json.summary);
+        setExpenses(json.data || []);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingFormFinance(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'formulir') {
+      fetchFormulirFinance();
+    }
+  }, [activeTab, selectedYearId, startDate, endDate, filterSumberDana]);
+
+  const handleSaveExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedYearId) return;
+    setSavingExpense(true);
+    try {
+      const res = await fetch('/api/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          academicYearId: selectedYearId,
+          ...expenseForm,
+          amount: Number(expenseForm.amount) || 0,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setShowExpenseModal(false);
+        setExpenseForm({
+          date: new Date().toISOString().split('T')[0],
+          description: '',
+          category: 'Operasional PPDB',
+          amount: '',
+          paymentMethod: 'Cash',
+          receiptUrl: '',
+        });
+        fetchFormulirFinance();
+      } else {
+        alert(json.error || 'Gagal menyimpan pengeluaran');
+      }
+    } catch (err) {
+      alert('Terjadi kesalahan jaringan');
+    } finally {
+      setSavingExpense(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id: string) => {
+    if (!confirm('Hapus catatan pengeluaran ini?')) return;
+    try {
+      const res = await fetch(`/api/expenses?id=${id}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (json.success) fetchFormulirFinance();
+    } catch (err) {
+      alert('Gagal menghapus pengeluaran');
+    }
+  };
+
+  const handleExportFormulirExcel = () => {
+    const rows = expenses.map((ex, i) => ({
+      No: i + 1,
+      Tanggal: formatDate(ex.date),
+      Kategori: ex.category,
+      Keterangan: ex.description,
+      'Sumber Dana': ex.paymentMethod || 'Cash',
+      Nominal: ex.amount,
+      'Bukti Transaksi': ex.receiptUrl || '-',
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Keuangan Formulir');
+    XLSX.writeFile(wb, `Laporan_Keuangan_Formulir_${selectedYearName.replace('/', '-')}.xlsx`);
+  };
 
   const handlePrint = () => {
     window.print();
@@ -173,8 +289,8 @@ export default function LaporanPage() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={handleExportExcel}
-            disabled={students.length === 0}
+            onClick={activeTab === 'du' ? handleExportExcel : handleExportFormulirExcel}
+            disabled={activeTab === 'du' ? students.length === 0 : expenses.length === 0}
             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5 disabled:opacity-50"
           >
             <FileSpreadsheet className="w-4 h-4" />
@@ -182,14 +298,37 @@ export default function LaporanPage() {
           </button>
           <button
             onClick={handlePrint}
-            disabled={students.length === 0}
-            className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5 disabled:opacity-50"
+            className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5"
           >
             <Printer className="w-4 h-4 text-slate-600" />
             <span>Print / Simpan PDF</span>
           </button>
         </div>
       </div>
+
+      {/* Tab Switcher */}
+      <div className="flex gap-2 bg-slate-100 p-1.5 rounded-2xl w-fit no-print">
+        <button
+          onClick={() => setActiveTab('du')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            activeTab === 'du' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-800'
+          }`}
+        >
+          Laporan PPDB & Daftar Ulang (DU)
+        </button>
+        <button
+          onClick={() => setActiveTab('formulir')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+            activeTab === 'formulir' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-800'
+          }`}
+        >
+          <Wallet className="w-3.5 h-3.5" />
+          <span>Laporan Keuangan Formulir</span>
+        </button>
+      </div>
+
+      {activeTab === 'du' ? (
+        <>
 
       {/* Filter Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm no-print space-y-2">
@@ -395,6 +534,256 @@ export default function LaporanPage() {
           </div>
         </div>
       </div>
+        </>
+      ) : (
+        <div className="space-y-4">
+          {/* Dashboard Saldo Keuangan Formulir */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                <span>Pemasukan Formulir</span>
+                <ArrowDownCircle className="w-4 h-4 text-emerald-600" />
+              </div>
+              <p className="text-xl font-bold text-emerald-700 mt-1">
+                {formatCurrency(formSummary?.totalIncomeForm || 0)}
+              </p>
+              <div className="mt-2 pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600">
+                <span>Transfer: <b>{formatCurrency(formSummary?.totalIncomeFormTransfer || 0)}</b></span>
+                <span>Cash: <b>{formatCurrency(formSummary?.totalIncomeFormCash || 0)}</b></span>
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                <span>Pengeluaran Formulir</span>
+                <ArrowUpCircle className="w-4 h-4 text-rose-600" />
+              </div>
+              <p className="text-xl font-bold text-rose-600 mt-1">
+                {formatCurrency(formSummary?.totalManualExpenses || 0)}
+              </p>
+              <div className="mt-2 pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600">
+                <span>Transfer: <b>{formatCurrency(formSummary?.totalExpenseFormTransfer || 0)}</b></span>
+                <span>Cash: <b>{formatCurrency(formSummary?.totalExpenseFormCash || 0)}</b></span>
+              </div>
+            </div>
+
+            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 shadow-sm">
+              <div className="flex items-center justify-between text-xs text-emerald-800 font-semibold">
+                <span>Total Saldo Akhir Formulir</span>
+                <Wallet className="w-4 h-4 text-emerald-700" />
+              </div>
+              <p className="text-xl font-bold text-emerald-800 mt-1">
+                {formatCurrency(formSummary?.saldoFormTotal || 0)}
+              </p>
+              <div className="mt-2 pt-2 border-t border-emerald-200/70 flex justify-between text-[11px] text-emerald-800">
+                <span>Saldo Transfer: <b>{formatCurrency(formSummary?.saldoFormTransfer || 0)}</b></span>
+                <span>Saldo Cash: <b>{formatCurrency(formSummary?.saldoFormCash || 0)}</b></span>
+              </div>
+            </div>
+          </div>
+
+          {/* Filter & Tambah Pengeluaran */}
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-end justify-between gap-3 no-print">
+            <div className="flex flex-wrap items-end gap-2 text-xs">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Dari Tanggal</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Sampai Tanggal</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Sumber Dana</label>
+                <select
+                  value={filterSumberDana}
+                  onChange={(e) => setFilterSumberDana(e.target.value)}
+                  className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="ALL">Semua Sumber Dana</option>
+                  <option value="Transfer">Transfer</option>
+                  <option value="Cash">Cash</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowExpenseModal(true)}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Catat Pengeluaran Formulir</span>
+            </button>
+          </div>
+
+          {/* Riwayat Pengeluaran Formulir */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="text-sm font-bold text-slate-800">Riwayat Pengeluaran Uang Formulir</h3>
+              <span className="text-xs text-slate-500">{expenses.length} transaksi</span>
+            </div>
+            {loadingFormFinance ? (
+              <div className="p-8 text-center text-xs text-slate-400">Memuat data...</div>
+            ) : expenses.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">Belum ada catatan pengeluaran pada periode ini.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <th className="py-2.5 px-3">Tanggal</th>
+                      <th className="py-2.5 px-3">Keterangan</th>
+                      <th className="py-2.5 px-3">Kategori</th>
+                      <th className="py-2.5 px-3">Sumber Dana</th>
+                      <th className="py-2.5 px-3 text-right">Nominal</th>
+                      <th className="py-2.5 px-3">Bukti</th>
+                      <th className="py-2.5 px-3 text-center no-print">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {expenses.map((ex) => (
+                      <tr key={ex.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3 whitespace-nowrap">{formatDate(ex.date)}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-800">{ex.description}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{ex.category}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            (ex.paymentMethod || 'Cash') === 'Transfer'
+                              ? 'bg-blue-50 text-blue-700'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}>
+                            {ex.paymentMethod || 'Cash'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-rose-600">
+                          {formatCurrency(ex.amount)}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500">{ex.receiptUrl || '-'}</td>
+                        <td className="py-2.5 px-3 text-center no-print">
+                          <button
+                            onClick={() => handleDeleteExpense(ex.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600 transition"
+                            title="Hapus"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Modal Tambah Pengeluaran */}
+          {showExpenseModal && (
+            <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+              <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
+                <h3 className="text-sm font-bold text-slate-800">Catat Pengeluaran Uang Formulir</h3>
+                <form onSubmit={handleSaveExpense} className="space-y-3 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Tanggal Transaksi</label>
+                    <input
+                      type="date"
+                      required
+                      value={expenseForm.date}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, date: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Keterangan Pengeluaran</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Contoh: Cetak brosur & spanduk PPDB"
+                      value={expenseForm.description}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">Kategori</label>
+                      <select
+                        value={expenseForm.category}
+                        onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                      >
+                        <option value="Operasional PPDB">Operasional PPDB</option>
+                        <option value="Konsumsi/Penguji">Konsumsi/Penguji</option>
+                        <option value="Apresiasi Rekomendasi">Apresiasi Rekomendasi</option>
+                        <option value="Pengeluaran Yayasan">Pengeluaran Yayasan</option>
+                        <option value="Lainnya">Lainnya</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">Sumber Dana</label>
+                      <select
+                        value={expenseForm.paymentMethod}
+                        onChange={(e) => setExpenseForm({ ...expenseForm, paymentMethod: e.target.value })}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="Transfer">Transfer</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Nominal (Rp)</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      placeholder="150000"
+                      value={expenseForm.amount}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Bukti Transaksi / Referensi (Opsional)</label>
+                    <input
+                      type="text"
+                      placeholder="No. kwitansi / link bukti transfer"
+                      value={expenseForm.receiptUrl}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, receiptUrl: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowExpenseModal(false)}
+                      className="px-4 py-2 border border-slate-200 rounded-xl font-semibold text-slate-600"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingExpense}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold disabled:opacity-50"
+                    >
+                      {savingExpense ? 'Menyimpan...' : 'Simpan Pengeluaran'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

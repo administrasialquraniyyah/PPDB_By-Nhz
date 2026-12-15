@@ -176,6 +176,8 @@ model Expense {
   category       String    // Apresiasi Rekomendasi | Pengeluaran Yayasan | Operasional PPDB | Konsumsi/Penguji | Lainnya
   description    String
   amount         Float
+  paymentMethod  String    @default("Cash") @map("payment_method") // Transfer | Cash
+  receiptUrl     String?   @map("receipt_url")
   reference      String?
   notes          String?   @db.Text
   createdAt      DateTime  @default(now()) @map("created_at")

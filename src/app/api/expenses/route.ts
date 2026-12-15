@@ -9,10 +9,23 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const academicYearId = searchParams.get('academicYearId');
     const category = searchParams.get('category');
+    const paymentMethod = searchParams.get('paymentMethod');
+    const startDate = searchParams.get('startDate');
+    const endDate = searchParams.get('endDate');
 
     const where: any = {};
     if (academicYearId) where.academicYearId = academicYearId;
     if (category) where.category = category;
+    if (paymentMethod && paymentMethod !== 'ALL') where.paymentMethod = paymentMethod;
+    if (startDate || endDate) {
+      where.date = {};
+      if (startDate) where.date.gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        where.date.lte = end;
+      }
+    }
 
     const expenses = await prisma.expense.findMany({
       where,
@@ -107,6 +120,8 @@ export async function GET(request: Request) {
     let totalExpenseOperasional = 0;
     let totalExpenseYayasan = 0;
     let totalExpenseLainnya = 0;
+    let totalExpenseFormTransfer = 0;
+    let totalExpenseFormCash = 0;
 
     expenses.forEach((e) => {
       if (e.category === 'Pengeluaran Yayasan') {
@@ -116,11 +131,21 @@ export async function GET(request: Request) {
       } else {
         totalExpenseOperasional += e.amount;
       }
+
+      if ((e.paymentMethod || 'Cash').toLowerCase() === 'transfer') {
+        totalExpenseFormTransfer += e.amount;
+      } else {
+        totalExpenseFormCash += e.amount;
+      }
     });
 
     const totalManualExpenses = expenses.reduce((acc, e) => acc + e.amount, 0);
     const totalPengeluaran = totalManualExpenses + totalApresiasiPaid;
     const saldo = totalPemasukan - totalPengeluaran;
+
+    const saldoFormTransfer = totalIncomeFormTransfer - totalExpenseFormTransfer;
+    const saldoFormCash = totalIncomeFormCash - totalExpenseFormCash;
+    const saldoFormTotal = saldoFormTransfer + saldoFormCash;
 
     return NextResponse.json({
       success: true,
@@ -132,6 +157,12 @@ export async function GET(request: Request) {
         totalIncomeDU,
         totalDiskonForm,
         totalPengeluaran,
+        totalManualExpenses,
+        totalExpenseFormTransfer,
+        totalExpenseFormCash,
+        saldoFormTransfer,
+        saldoFormCash,
+        saldoFormTotal,
         totalApresiasiPaid,
         totalExpenseYayasan,
         totalExpenseOperasional,
@@ -148,7 +179,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { academicYearId, date, category, description, amount, reference, notes } = body;
+    const { academicYearId, date, category, description, amount, paymentMethod, receiptUrl, reference, notes } = body;
 
     if (!academicYearId || !category || !description || amount === undefined) {
       return NextResponse.json(
@@ -164,6 +195,8 @@ export async function POST(request: Request) {
         category,
         description: description.trim(),
         amount: Number(amount) || 0,
+        paymentMethod: paymentMethod === 'Transfer' ? 'Transfer' : 'Cash',
+        receiptUrl: receiptUrl ? String(receiptUrl).trim() : null,
         reference: reference ? String(reference).trim() : null,
         notes: notes ? String(notes).trim() : null,
       },
@@ -183,7 +216,7 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     const body = await request.json();
-    const { id, date, category, description, amount, reference, notes } = body;
+    const { id, date, category, description, amount, paymentMethod, receiptUrl, reference, notes } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'ID pengeluaran wajib disertakan' }, { status: 400 });
@@ -196,6 +229,8 @@ export async function PUT(request: Request) {
         ...(category !== undefined ? { category } : {}),
         ...(description !== undefined ? { description: description.trim() } : {}),
         ...(amount !== undefined ? { amount: Number(amount) } : {}),
+        ...(paymentMethod !== undefined ? { paymentMethod: paymentMethod === 'Transfer' ? 'Transfer' : 'Cash' } : {}),
+        ...(receiptUrl !== undefined ? { receiptUrl: receiptUrl ? String(receiptUrl).trim() : null } : {}),
         ...(reference !== undefined ? { reference: reference ? String(reference).trim() : null } : {}),
         ...(notes !== undefined ? { notes: notes ? String(notes).trim() : null } : {}),
       },
